@@ -384,6 +384,39 @@ def get_subjects(semester):
     return jsonify([row["name"] for row in subjects])
 
 
+
+@app.route('/api/units/<subject>')
+def get_units(subject):
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    print("Subject received:", subject)
+
+    cursor.execute("""
+        SELECT u.name
+        FROM units u
+        JOIN subjects s
+            ON u.subject_id = s.id
+        WHERE LOWER(TRIM(s.name)) = LOWER(TRIM(?))
+        ORDER BY u.id
+    """, (subject,))
+
+    units = cursor.fetchall()
+
+    print("Units found:", [row["name"] for row in units])
+
+    cursor.close()
+    conn.close()
+
+    return jsonify([
+        {"name": row["name"]}
+        for row in units
+    ])
+
+
+
+
 @app.route('/api/questions/<subject>/<unit>')
 def get_questions(subject, unit):
 
