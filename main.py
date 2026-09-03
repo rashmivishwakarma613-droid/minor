@@ -384,38 +384,26 @@ def get_subjects(semester):
     return jsonify([row["name"] for row in subjects])
 
 
-
 @app.route('/api/units/<subject>')
 def get_units(subject):
 
     conn = get_db_connection()
     cursor = conn.cursor()
 
-    print("Subject received:", subject)
-
     cursor.execute("""
         SELECT u.name
         FROM units u
         JOIN subjects s
-            ON u.subject_id = s.id
+        ON u.subject_id = s.id
         WHERE LOWER(TRIM(s.name)) = LOWER(TRIM(?))
-        ORDER BY u.id
     """, (subject,))
 
     units = cursor.fetchall()
 
-    print("Units found:", [row["name"] for row in units])
-
     cursor.close()
     conn.close()
 
-    return jsonify([
-        {"name": row["name"]}
-        for row in units
-    ])
-
-
-
+    return jsonify([row["name"] for row in units])
 
 @app.route('/api/questions/<subject>/<unit>')
 def get_questions(subject, unit):
@@ -423,45 +411,35 @@ def get_questions(subject, unit):
     conn = get_db_connection()
     cursor = conn.cursor()
 
+    # Convert "Unit 1" -> "1"
+    unit_number = unit.replace("Unit ", "").strip()
+
     print("Subject:", subject)
-    print("Unit:", unit)
+    print("Unit:", unit_number)
 
     cursor.execute("""
-        SELECT 
-            q.question,
-            q.year
-        FROM questions q
-        JOIN units u
-            ON q.unit_id = u.id
-        JOIN subjects s
-            ON u.subject_id = s.id
-        WHERE LOWER(TRIM(s.name)) = LOWER(TRIM(?))
-        AND LOWER(TRIM(u.name)) = LOWER(TRIM(?))
-        ORDER BY q.year DESC
-    """, (subject, unit))
+    SELECT question, repeat_count
+    FROM questions
+    WHERE LOWER(subject)=LOWER(?)
+    AND (LOWER(unit)=LOWER(?) OR LOWER(unit)=LOWER(?))
+""", (subject.strip(), unit, unit.replace("Unit ", "").strip()))
 
     data = cursor.fetchall()
+
+    print(data)
 
     cursor.close()
     conn.close()
 
-    # Same/similar exact questions ka repeat count
-    question_counts = {}
-
-    for row in data:
-        question_text = row["question"].strip()
-        question_counts[question_text] = question_counts.get(question_text, 0) + 1
-
     return jsonify([
         {
             "q": row["question"],
-            "year": row["year"],
-            "repeat": question_counts[row["question"].strip()],
-            "probability": f"{min(question_counts[row['question'].strip()] * 20, 100)}%"
+            "repeat": row["repeat_count"],
+            "probability": f"{min(row['repeat_count'] * 20, 100)}%"
         }
         for row in data
     ])
-    
+
 @app.route('/api/ask-ai', methods=['POST'])
 def ask_ai():
 
