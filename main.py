@@ -346,16 +346,20 @@ def teacher_page():
 def questions():
 
     conn = get_db_connection()
-
     cursor = conn.cursor()
 
     cursor.execute("""
-        SELECT year, semester, subject, unit, question
-        FROM questions
+        SELECT q.year, sem.name AS semester,
+               s.name AS subject, u.name AS unit,
+               q.question, q.answer
+        FROM questions q
+        JOIN units u ON q.unit_id = u.id
+        JOIN subjects s ON u.subject_id = s.id
+        JOIN semesters sem ON s.semester_id = sem.id
     """)
 
     data = cursor.fetchall()
-    print(data)
+
     cursor.close()
     conn.close()
 
@@ -405,28 +409,24 @@ def get_units(subject):
 
     return jsonify([row["name"] for row in units])
 
+# change
 @app.route('/api/questions/<subject>/<unit>')
 def get_questions(subject, unit):
 
     conn = get_db_connection()
     cursor = conn.cursor()
 
-    # Convert "Unit 1" -> "1"
-    unit_number = unit.replace("Unit ", "").strip()
-
-    print("Subject:", subject)
-    print("Unit:", unit_number)
-
     cursor.execute("""
-    SELECT question, repeat_count
-    FROM questions
-    WHERE LOWER(subject)=LOWER(?)
-    AND (LOWER(unit)=LOWER(?) OR LOWER(unit)=LOWER(?))
-""", (subject.strip(), unit, unit.replace("Unit ", "").strip()))
+        SELECT q.question, COUNT(*) AS repeat_count
+        FROM questions q
+        JOIN units u ON q.unit_id = u.id
+        JOIN subjects s ON u.subject_id = s.id
+        WHERE LOWER(TRIM(s.name)) = LOWER(TRIM(?))
+        AND LOWER(TRIM(u.name)) = LOWER(TRIM(?))
+        GROUP BY q.question
+    """, (subject, unit))
 
     data = cursor.fetchall()
-
-    print(data)
 
     cursor.close()
     conn.close()
@@ -439,6 +439,8 @@ def get_questions(subject, unit):
         }
         for row in data
     ])
+
+# change
 
 @app.route('/api/ask-ai', methods=['POST'])
 def ask_ai():
